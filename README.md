@@ -1,6 +1,4 @@
-## Live Dashboard
 
-[Click here to view Campus Navigation Dashboard](file:///C:/Users/k.TEJASREESAI/OneDrive/Desktop/campus-navigation-bfs-dfs/campus-navigation-bfs-dfs/index.html)
 # 🏫 Campus Navigation System – BFS vs DFS
 
 ## 1. Project Overview
