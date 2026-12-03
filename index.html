@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live Campus Navigation - BFS vs DFS</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Segoe UI,Roboto,Arial,sans-serif;background:#f1f5f9;color:#0f172a;padding:20px}
+header{background:linear-gradient(135deg,#1e3a8a,#7c3aed);color:#fff;padding:22px 26px;border-radius:16px;margin-bottom:16px}
+header h1{font-size:26px}header p{opacity:.9;margin-top:4px;font-size:14px}
+.controls{background:#fff;border-radius:14px;padding:14px 18px;box-shadow:0 2px 8px rgba(0,0,0,.08);display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;margin-bottom:16px;position:sticky;top:8px;z-index:5}
+.controls label{font-size:12px;color:#64748b;display:block;margin-bottom:3px;font-weight:600}
+select,button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid #cbd5e1;background:#fff}
+button{cursor:pointer;font-weight:600;color:#fff;border:none}
+#run{background:#2563eb}#step{background:#7c3aed}#reset{background:#64748b}
+button:hover{filter:brightness(1.1)}
+input[type=range]{width:150px}
+.grid{display:grid;gap:16px}.g3{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}.g2{grid-template-columns:repeat(auto-fit,minmax(380px,1fr))}
+.card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.card h3{margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.card p.d{font-size:13px;color:#475569;margin-bottom:8px}
+.status{font-size:11px;padding:3px 10px;border-radius:99px;background:#e2e8f0;color:#334155;font-weight:700}
+.status.run{background:#fef3c7;color:#92400e}.status.done{background:#d1fae5;color:#065f46}
+svg{width:100%;height:auto;background:#f8fafc;border-radius:10px;display:block}
+.edge{stroke:#cbd5e1;stroke-width:2;transition:all .2s}
+.edge.path{stroke-width:6}
+.node circle{fill:#fff;stroke:#94a3b8;stroke-width:2.5;transition:all .2s}
+.node text.lb{font-size:11px;fill:#334155;text-anchor:middle}
+.node text.n{font-size:12px;font-weight:700;text-anchor:middle;fill:#0f172a}
+.node.frontier circle{fill:#fde68a;stroke:#f59e0b}
+.node.visited circle{fill:#e2e8f0;stroke:#64748b}
+.node.bwd circle{fill:#fbcfe8;stroke:#db2777}
+.node.current circle{stroke-width:5;stroke:#0f172a}
+.node.start circle{stroke:#16a34a;stroke-width:5}
+.node.goal circle{stroke:#9333ea;stroke-width:5}
+.node.onpath text.n{fill:#fff}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.stat{background:#f1f5f9;border-radius:8px;padding:6px;text-align:center}
+.stat b{display:block;font-size:18px}.stat span{font-size:10px;color:#64748b}
+.route{font-size:12px;margin-top:8px;min-height:34px;line-height:1.6;color:#334155}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:#475569;margin:0 0 14px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:4px;vertical-align:-2px;border:2px solid}
+h2{margin:22px 0 10px;font-size:19px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:9px 10px;text-align:left;border-bottom:1px solid #e2e8f0}
+th{background:#1e293b;color:#fff}tr:nth-child(even) td{background:#f8fafc}
+.bar-row{display:flex;align-items:center;gap:8px;margin:7px 0;font-size:12px}
+.bar-row .l{width:130px;flex:none}
+.bar{height:20px;border-radius:5px;color:#fff;font-size:11px;display:flex;align-items:center;padding-left:6px;min-width:22px;transition:width .3s;white-space:nowrap}
+.verdict{margin-top:14px;padding:14px;border-radius:10px;background:#fef3c7;border-left:6px solid #f59e0b;font-size:14px;line-height:1.5}
+.verdict.ok{background:#ecfdf5;border-color:#059669}
+.rec{background:#ecfdf5;border-left:6px solid #059669;padding:16px;border-radius:10px;line-height:1.6;font-size:14px}
+.adj{font-family:Consolas,monospace;font-size:12px;line-height:1.7}
+</style>
+</head>
+<body>
+<header>
+  <h1>Live Campus Navigation System</h1>
+  <p>Watch BFS, DFS and Bidirectional BFS search the campus at the same time and find the route with the fewest paths.</p>
+</header>
+
+<div class="controls">
+  <div><label>From</label><select id="start"></select></div>
+  <div><label>To</label><select id="goal"></select></div>
+  <div><label>Speed</label><input type="range" id="speed" min="1" max="10" value="5"></div>
+  <button id="run">&#9654; Run</button>
+  <button id="step">Step</button>
+  <button id="reset">Reset</button>
+</div>
+
+<div class="legend">
+  <span><i style="background:#fde68a;border-color:#f59e0b"></i>In queue/stack (frontier)</span>
+  <span><i style="background:#e2e8f0;border-color:#64748b"></i>Explored</span>
+  <span><i style="background:#fbcfe8;border-color:#db2777"></i>Explored from goal side</span>
+  <span><i style="background:#fff;border-color:#0f172a"></i>Current</span>
+  <span><i style="background:#2563eb;border-color:#2563eb"></i>Final route</span>
+</div>
+
+<h2>1. Three approaches running live</h2>
+<div class="grid g3" id="panels"></div>
+
+<h2>2. Live comparison: BFS vs DFS (and Bidirectional BFS)</h2>
+<div class="grid g2">
+  <div class="card">
+    <table id="cmp"></table>
+    <div class="verdict" id="verdict">Press <b>Run</b> to start the search.</div>
+  </div>
+  <div class="card">
+    <h3>Route length (edges)</h3><div id="bar-edges"></div>
+    <h3 style="margin-top:14px">Buildings explored</h3><div id="bar-exp"></div>
+    <h3 style="margin-top:14px">Peak queue/stack size (space)</h3><div id="bar-max"></div>
+  </div>
+</div>
+
+<h2>3. Graph model and theory</h2>
+<div class="grid g2">
+  <div class="card">
+    <h3>Campus as a graph</h3>
+    <p class="d">Vertices = buildings, classrooms, labs. Edges = connecting paths. Undirected, unweighted (each path = 1 step). Stored as an adjacency list: O(V + E) space.</p>
+    <div class="adj" id="adj"></div>
+  </div>
+  <div class="card">
+    <table>
+      <tr><th></th><th>BFS</th><th>DFS</th></tr>
+      <tr><td>Strategy</td><td>Level by level</td><td>Deep, then backtrack</td></tr>
+      <tr><td>Structure</td><td>Queue (FIFO)</td><td>Stack (LIFO)</td></tr>
+      <tr><td>Time</td><td>O(V + E)</td><td>O(V + E)</td></tr>
+      <tr><td>Space</td><td>O(V)</td><td>O(V)</td></tr>
+      <tr><td>Fewest edges?</td><td>Yes</td><td>No</td></tr>
+      <tr><td>Best for</td><td>Shortest path</td><td>Cycles, mazes, topo sort</td></tr>
+    </table>
+    <div class="rec" style="margin-top:12px"><b>Recommendation:</b> use <b>BFS</b>. It reaches every building in order of distance from the start, so the first time it finds the goal, the route has the minimum number of edges. DFS finds a route but may be much longer. Bidirectional BFS gives the same shortest route with fewer explored buildings on large campuses.</div>
+  </div>
+</div>
+
+<script>
+/* ---------- Campus graph ---------- */
+const POS = {
+  "Main Gate":[70,210],"Parking":[190,330],"Admin Block":[190,90],"Library":[330,50],
+  "Cafeteria":[330,210],"Auditorium":[330,350],"Block A":[470,110],"Block B":[470,280],
+  "Sports Complex":[610,360],"Physics Lab":[610,230],"CS Lab":[640,90]
+};
+const EDGES = [
+  ["Main Gate","Parking"],["Main Gate","Admin Block"],["Parking","Cafeteria"],["Parking","Auditorium"],
+  ["Admin Block","Cafeteria"],["Admin Block","Library"],["Library","Block A"],["Cafeteria","Block A"],
+  ["Cafeteria","Block B"],["Auditorium","Block B"],["Block B","Sports Complex"],["Block B","Physics Lab"],
+  ["Block A","CS Lab"],["Physics Lab","CS Lab"]
+];
+const NAMES = Object.keys(POS);
+const G = {}; NAMES.forEach(n => G[n] = []);
+EDGES.forEach(([a,b]) => { G[a].push(b); G[b].push(a); });
+
+/*ALGO_START*/
+function pathFrom(parent, t){
+  if(!(t in parent)) return [];
+  const p=[]; let c=t;
+  while(c!==null && c!==undefined){ p.push(c); c=parent[c]; }
+  return p.reverse();
+}
+function snap(order, frontier, current, path, done, maxF, bwd){
+  return {order:order.slice(), frontier:frontier.slice(), current, path, done, maxF, bwd:bwd?bwd.slice():[]};
+}
+function* bfsGen(g,s,t){
+  const parent={[s]:null}, order=[], q=[s]; let maxF=1;
+  while(q.length){
+    const u=q.shift(); order.push(u);
+    if(u===t){ yield snap(order,q,u,pathFrom(parent,t),true,maxF); return; }
+    for(const v of g[u]) if(!(v in parent)){ parent[v]=u; q.push(v); }
+    maxF=Math.max(maxF,q.length);
+    yield snap(order,q,u,null,false,maxF);
+  }
+  yield snap(order,[],null,[],true,maxF);
+}
+function* dfsGen(g,s,t){
+  const parent={}, order=[], stack=[[s,null]]; let maxF=1;
+  while(stack.length){
+    const [u,p]=stack.pop();
+    if(u in parent) continue;
+    parent[u]=p; order.push(u);
+    if(u===t){ yield snap(order,stack.map(x=>x[0]),u,pathFrom(parent,t),true,maxF); return; }
+    for(let i=g[u].length-1;i>=0;i--){ const v=g[u][i]; if(!(v in parent)) stack.push([v,u]); }
+    maxF=Math.max(maxF,stack.length);
+    yield snap(order,stack.map(x=>x[0]),u,null,false,maxF);
+  }
+  yield snap(order,[],null,[],true,maxF);
+}
+function* biGen(g,s,t){
+  if(s===t){ yield snap([s],[],s,[s],true,1); return; }
+  const pf={[s]:null}, pb={[t]:null}, df={[s]:0}, db={[t]:0};
+  let qf=[s], qb=[t]; const order=[], bwd=[]; let maxF=2;
+  while(qf.length && qb.length){
+    const fwd = qf.length <= qb.length;
+    const q = fwd?qf:qb, par = fwd?pf:pb, dist = fwd?df:db, oth = fwd?db:df;
+    const next=[]; const meets=[];
+    for(const u of q){
+      order.push(u); if(!fwd) bwd.push(u);
+      for(const v of g[u]){
+        if(!(v in par)){ par[v]=u; dist[v]=dist[u]+1; next.push(v); }
+        if(v in oth) meets.push([dist[v]+oth[v], v]);
+      }
+      yield snap(order,qf.concat(qb),u,null,false,maxF,bwd);
+    }
+    if(fwd) qf=next; else qb=next;
+    maxF=Math.max(maxF,qf.length+qb.length);
+    if(meets.length){
+      meets.sort((a,b)=>a[0]-b[0]);
+      const m=meets[0][1];
+      const left=pathFrom(pf,m), right=pathFrom(pb,m).reverse();
+      yield snap(order,[],m,left.concat(right.slice(1)),true,maxF,bwd);
+      return;
+    }
+  }
+  yield snap(order,[],null,[],true,maxF,bwd);
+}
+/*ALGO_END*/
+
+/* ---------- UI ---------- */
+const ALGOS = [
+  {key:"bfs", name:"BFS", color:"#2563eb", gen:bfsGen, ds:"Queue",
+   desc:"Level by level with a queue. Guaranteed fewest edges."},
+  {key:"dfs", name:"DFS", color:"#dc2626", gen:dfsGen, ds:"Stack",
+   desc:"Goes deep along one branch with a stack, then backtracks. Route may be longer."},
+  {key:"bi", name:"Bidirectional BFS", color:"#059669", gen:biGen, ds:"2 queues",
+   desc:"Two BFS searches (gate side + goal side) that meet in the middle."}
+];
+const $ = id => document.getElementById(id);
+const startSel=$("start"), goalSel=$("goal");
+NAMES.forEach(n=>{ startSel.add(new Option(n,n)); goalSel.add(new Option(n,n)); });
+startSel.value="Main Gate"; goalSel.value="CS Lab";
+
+$("adj").innerHTML = NAMES.map(n=>`<b>${n}</b>: ${G[n].join(", ")}`).join("<br>");
+
+// build panels
+const panels = $("panels");
+ALGOS.forEach(a=>{
+  const d=document.createElement("div"); d.className="card";
+  let svg=`<svg viewBox="0 0 710 410" id="svg-${a.key}">`;
+  EDGES.forEach(([x,y],i)=>{
+    const [x1,y1]=POS[x],[x2,y2]=POS[y];
+    svg+=`<line class="edge" id="e-${a.key}-${i}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+  });
+  NAMES.forEach((n,i)=>{
+    const [x,y]=POS[n];
+    svg+=`<g class="node" id="n-${a.key}-${i}"><circle cx="${x}" cy="${y}" r="21"/>
+      <text class="n" x="${x}" y="${y+4}"></text><text class="lb" x="${x}" y="${y+38}">${n}</text></g>`;
+  });
+  svg+="</svg>";
+  d.innerHTML=`<h3 style="color:${a.color}">${a.name}<span class="status" id="st-${a.key}">Ready</span></h3>
+    <p class="d">${a.desc}</p>${svg}
+    <div class="stats">
+      <div class="stat"><b id="ex-${a.key}">0</b><span>Explored</span></div>
+      <div class="stat"><b id="fr-${a.key}">0</b><span>${a.ds} size</span></div>
+      <div class="stat"><b id="mx-${a.key}">0</b><span>Peak size</span></div>
+      <div class="stat"><b id="ed-${a.key}">-</b><span>Route edges</span></div>
+    </div>
+    <div class="route" id="rt-${a.key}">Route will appear here.</div>`;
+  panels.appendChild(d);
+});
+
+let runs=[], timer=null, running=false;
+
+function resetAll(){
+  stop();
+  runs = ALGOS.map(a=>({a, it:a.gen(G,startSel.value,goalSel.value), state:null, done:false}));
+  runs.forEach(r=>draw(r));
+  updateCompare();
+  $("run").innerHTML="&#9654; Run";
+}
+function stop(){ running=false; clearInterval(timer); timer=null; }
+function tick(){
+  let any=false;
+  runs.forEach(r=>{
+    if(r.done) return;
+    const n=r.it.next();
+    if(!n.done){ r.state=n.value; if(n.value.done) r.done=true; }
+    else r.done=true;
+    any=true; draw(r);
+  });
+  updateCompare();
+  if(!runs.some(r=>!r.done)){ stop(); $("run").innerHTML="&#9654; Run again"; }
+}
+function delay(){ return 1100 - $("speed").value*100; }
+function startTimer(){ clearInterval(timer); timer=setInterval(tick, delay()); }
+
+function draw(r){
+  const k=r.a.key, s=r.state, st=startSel.value, gl=goalSel.value;
+  const order=s?s.order:[], fr=s?s.frontier:[], bw=s?s.bwd:[], path=s&&s.path?s.path:[];
+  NAMES.forEach((n,i)=>{
+    const g=$(`n-${k}-${i}`);
+    const cls=["node"];
+    if(order.includes(n)) cls.push(bw.includes(n)?"bwd":"visited");
+    if(fr.includes(n) && !order.includes(n)) cls.push("frontier");
+    if(s && s.current===n) cls.push("current");
+    if(n===st) cls.push("start"); if(n===gl) cls.push("goal");
+    if(path.includes(n)) cls.push("onpath");
+    g.setAttribute("class",cls.join(" "));
+    const c=g.querySelector("circle");
+    if(path.includes(n)){ c.style.fill=r.a.color; c.style.stroke=r.a.color; }
+    else { c.style.fill=""; c.style.stroke=""; }
+    g.querySelector("text.n").textContent = order.includes(n) ? order.indexOf(n)+1 : "";
+  });
+  const pe=new Set(); for(let i=0;i<path.length-1;i++){ pe.add(path[i]+"|"+path[i+1]); pe.add(path[i+1]+"|"+path[i]); }
+  EDGES.forEach(([x,y],i)=>{
+    const e=$(`e-${k}-${i}`), on=pe.has(x+"|"+y);
+    e.setAttribute("class","edge"+(on?" path":""));
+    e.style.stroke = on ? r.a.color : "";
+  });
+  $(`ex-${k}`).textContent=order.length;
+  $(`fr-${k}`).textContent=fr.length;
+  $(`mx-${k}`).textContent=s?s.maxF:0;
+  const stEl=$(`st-${k}`);
+  if(!s){ stEl.textContent="Ready"; stEl.className="status"; $(`ed-${k}`).textContent="-"; $(`rt-${k}`).textContent="Route will appear here."; return; }
+  if(r.done){
+    stEl.textContent = path.length? "Found" : "No route"; stEl.className="status done";
+    $(`ed-${k}`).textContent = path.length? path.length-1 : "-";
+    $(`rt-${k}`).innerHTML = path.length ? "<b>Route:</b> "+path.join(" &rarr; ") : "No route exists.";
+  } else {
+    stEl.textContent="Searching..."; stEl.className="status run";
+    $(`ed-${k}`).textContent="-";
+    $(`rt-${k}`).innerHTML = "Visiting: <b>"+s.current+"</b>";
+  }
+}
+
+function updateCompare(){
+  const rows = runs.map(r=>{
+    const s=r.state, p=s&&s.path?s.path:[];
+    return {name:r.a.name,color:r.a.color,done:r.done,
+      exp:s?s.order.length:0, mx:s?s.maxF:0, edges:(r.done&&p.length)?p.length-1:null};
+  });
+  let h="<tr><th>Algorithm</th><th>Status</th><th>Explored</th><th>Peak size</th><th>Route edges</th></tr>";
+  const best=Math.min(...rows.filter(r=>r.edges!==null).map(r=>r.edges), Infinity);
+  rows.forEach(r=>{
+    const tag = r.edges===null ? "" : (r.edges===best ? " &#10003;" : " &#10007;");
+    h+=`<tr><td style="color:${r.color};font-weight:700">${r.name}</td><td>${r.done?"Done":(r.exp?"Running":"Ready")}</td><td>${r.exp}</td><td>${r.mx}</td><td>${r.edges===null?"-":r.edges+tag}</td></tr>`;
+  });
+  $("cmp").innerHTML=h;
+  bars("bar-edges", rows.map(r=>({n:r.name,c:r.color,v:r.edges||0})));
+  bars("bar-exp", rows.map(r=>({n:r.name,c:r.color,v:r.exp})));
+  bars("bar-max", rows.map(r=>({n:r.name,c:r.color,v:r.mx})));
+  const v=$("verdict");
+  if(runs.every(r=>r.done)){
+    const b=rows[0], d=rows[1];
+    if(b.edges===null){ v.className="verdict"; v.innerHTML="No route exists between these two places."; }
+    else {
+      v.className="verdict ok";
+      let t=`<b>Result:</b> BFS found a route with <b>${b.edges}</b> edges; DFS found one with <b>${d.edges}</b> edges. `;
+      t += d.edges>b.edges ? `DFS took a longer way (+${d.edges-b.edges} edges), so BFS is the right choice for the minimum number of paths. `
+                           : `Both happen to match on this pair, but only BFS is guaranteed to be shortest. `;
+      t += `BFS explored ${b.exp} buildings, DFS explored ${d.exp}, Bidirectional BFS explored ${rows[2].exp}.`;
+      v.innerHTML=t;
+    }
+  } else if(rows.some(r=>r.exp)) { v.className="verdict"; v.innerHTML="Searching... counters update live."; }
+  else { v.className="verdict"; v.innerHTML="Press <b>Run</b> to start the search."; }
+}
+function bars(id, items){
+  const mx=Math.max(1,...items.map(i=>i.v));
+  $(id).innerHTML=items.map(i=>`<div class="bar-row"><div class="l">${i.n}</div><div class="bar" style="width:${Math.max(6,i.v/mx*65)}%;background:${i.c}">${i.v}</div></div>`).join("");
+}
+
+/* controls */
+$("run").onclick=()=>{
+  if(running){ stop(); $("run").innerHTML="&#9654; Resume"; return; }
+  if(runs.every(r=>r.done)) resetAll();
+  running=true; $("run").innerHTML="&#10074;&#10074; Pause"; startTimer();
+};
+$("step").onclick=()=>{ if(running){ stop(); $("run").innerHTML="&#9654; Resume"; } if(runs.some(r=>!r.done)) tick(); };
+$("reset").onclick=resetAll;
+$("speed").oninput=()=>{ if(running) startTimer(); };
+startSel.onchange=goalSel.onchange=resetAll;
+resetAll();
+</script>
+</body>
+</html>
