@@ -1,6 +1,3 @@
-## Visualization
-
-[Click here to view the Campus Navigation BFS vs DFS Dashboard](file:///C:/Users/k.TEJASREESAI/OneDrive/Desktop/campus-navigation-bfs-dfs/campus-navigation-bfs-dfs/index.html)
 
 # 🏫 Campus Navigation System – BFS vs DFS
 
